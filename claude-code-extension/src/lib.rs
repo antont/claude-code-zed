@@ -88,7 +88,7 @@ impl Extension for ClaudeCodeExtension {
                         "debug": true,
                         "websocket": {
                             "host": "127.0.0.1",
-                            "portRange": [10000, 65535]
+                            "portRange": [59790, 59799]
                         },
                         "auth": {
                             "generateTokens": true

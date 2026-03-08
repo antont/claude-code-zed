@@ -51,47 +51,46 @@ pub async fn run_websocket_server_with_notifications(
 ) -> Result<()> {
     info!("Starting WebSocket server...");
 
-    // Use fixed port or provided port, default to 59792
-    let port = port.unwrap_or(59792);
+    // Port range for multi-instance support (59790-59799, max 10 instances)
+    const PORT_RANGE_START: u16 = 59790;
+    const PORT_RANGE_END: u16 = 59799;
 
-    // Clean up any existing lock files for this port
-    cleanup_existing_lock_file(port).await?;
+    let (listener, port) = if let Some(port) = port {
+        // Explicit port requested - use it directly
+        let addr = format!("127.0.0.1:{}", port);
+        let listener = TcpListener::bind(&addr)
+            .await
+            .map_err(|e| anyhow!("Failed to bind to requested port {}: {}", port, e))?;
+        info!("WebSocket server listening on {}", addr);
+        (listener, port)
+    } else {
+        // No port specified - find first available port in range
+        let mut bound = None;
+        for p in PORT_RANGE_START..=PORT_RANGE_END {
+            let addr = format!("127.0.0.1:{}", p);
+            match TcpListener::bind(&addr).await {
+                Ok(listener) => {
+                    info!("WebSocket server listening on {} (auto-selected)", addr);
+                    bound = Some((listener, p));
+                    break;
+                }
+                Err(_) => {
+                    info!("Port {} in use, trying next...", p);
+                }
+            }
+        }
+        bound.ok_or_else(|| {
+            anyhow!(
+                "No available port in range {}-{} (max 10 instances)",
+                PORT_RANGE_START,
+                PORT_RANGE_END
+            )
+        })?
+    };
 
     // Create new lock file
     let auth_token = Uuid::new_v4().to_string();
     create_lock_file(port, worktree.clone(), &auth_token).await?;
-
-    // Start WebSocket server with proper error handling
-    let addr = format!("127.0.0.1:{}", port);
-
-    // Try to bind to the port, with retry logic
-    let listener = match TcpListener::bind(&addr).await {
-        Ok(listener) => {
-            info!("WebSocket server listening on {}", addr);
-            listener
-        }
-        Err(e) => {
-            error!("Failed to bind to port {}: {}", port, e);
-            info!("Attempting to force cleanup and retry...");
-
-            // Try to cleanup and retry once
-            cleanup_existing_lock_file(port).await?;
-
-            // Wait a moment for the port to be released
-            tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-
-            match TcpListener::bind(&addr).await {
-                Ok(listener) => {
-                    info!("Successfully bound to port {} after cleanup", port);
-                    listener
-                }
-                Err(e2) => {
-                    error!("Failed to bind to port {} even after cleanup: {}", port, e2);
-                    return Err(anyhow!("Port {} is unavailable: {}", port, e2));
-                }
-            }
-        }
-    };
 
     // Setup graceful shutdown handler
     let port_for_cleanup = port;

@@ -36,13 +36,13 @@ enum Mode {
     },
     /// Run as standalone WebSocket server for Claude Code CLI
     Websocket {
-        /// WebSocket server port (default: 59791)
+        /// WebSocket server port (default: auto-select from 59790-59799)
         #[arg(long, short)]
         port: Option<u16>,
     },
     /// Run both LSP and WebSocket servers
     Hybrid {
-        /// WebSocket server port (default: 59791)
+        /// WebSocket server port (default: auto-select from 59790-59799)
         #[arg(long, short)]
         port: Option<u16>,
         /// Worktree root path
